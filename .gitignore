@@ -1,0 +1,10 @@
+target/
+*.sarif
+trufflehog.json
+grype.json
+snyk.json
+trivy.json
+sbom.json
+zap.xml
+cosign.key
+.env

@@ -1,0 +1,10 @@
+rules:
+  - id: java-sql-injection
+    mode: taint
+    languages: [java]
+    severity: ERROR
+    message: Request data reaches a SQL query. Use a prepared statement.
+    pattern-sources:
+      - pattern: request.getParameter(...)
+    pattern-sinks:
+      - pattern: (Statement $S).executeQuery(...)

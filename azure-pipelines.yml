@@ -1,0 +1,87 @@
+# Assumes trufflehog, opengrep, grype, snyk and trivy are installed on the agent.
+# Variable group "security-tools": SNYK_TOKEN, HARBOR_USER, HARBOR_TOKEN, DD_URL, DD_TOKEN
+trigger:
+  branches:
+    include: [main]
+
+variables:
+- group: security-tools
+- name: image
+  value: harbor.example.com/payments/api
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+- stage: Security
+  jobs:
+  - job: Scan
+    steps:
+    - checkout: self
+      fetchDepth: 0
+
+    - script: trufflehog git file://. --results=verified,unknown --fail --json > trufflehog.json
+      displayName: Secret scan
+
+    - script: opengrep scan --config security/ --error --sarif-output=opengrep.sarif src
+      displayName: SAST
+      condition: succeededOrFailed()
+
+    - script: grype dir:. --fail-on high --only-fixed -o json --file grype.json
+      displayName: Dependency scan
+      condition: succeededOrFailed()
+
+    - script: snyk test --severity-threshold=high --json-file-output=snyk.json
+      displayName: SCA
+      condition: succeededOrFailed()
+      env:
+        SNYK_TOKEN: $(SNYK_TOKEN)
+
+    - script: ./upload-to-defectdojo.sh
+      displayName: Upload reports
+      condition: succeededOrFailed()
+      env:
+        DD_URL: $(DD_URL)
+        DD_TOKEN: $(DD_TOKEN)
+
+- stage: Build
+  dependsOn: Security
+  jobs:
+  - job: Image
+    steps:
+    - checkout: self
+
+    - script: mvn -B clean verify
+      displayName: Build and test
+
+    - task: PublishTestResults@2
+      condition: succeededOrFailed()
+      inputs:
+        testResultsFormat: JUnit
+        testResultsFiles: '**/TEST-*.xml'
+        failTaskOnFailedTests: true
+
+    - script: docker build -t $(image):$(Build.BuildId) .
+      displayName: Build image
+
+    - script: |
+        trivy image --format json --output trivy.json $(image):$(Build.BuildId)
+        trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 $(image):$(Build.BuildId)
+      displayName: Image scan
+
+    - script: ./upload-to-defectdojo.sh
+      displayName: Upload image report
+      condition: succeededOrFailed()
+      env:
+        DD_URL: $(DD_URL)
+        DD_TOKEN: $(DD_TOKEN)
+
+    - script: |
+        echo "$HARBOR_TOKEN" | docker login harbor.example.com -u "$HARBOR_USER" --password-stdin
+        docker push $(image):$(Build.BuildId)
+      displayName: Push to Harbor
+      env:
+        HARBOR_USER: $(HARBOR_USER)
+        HARBOR_TOKEN: $(HARBOR_TOKEN)
+
+# Lectures 13 and 16 add the deployment job, the ZAP scan and image signing.
