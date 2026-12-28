@@ -2,6 +2,8 @@
 
 Lab files for a free video course in 17 short lectures, in English, with captions.
 
+**Watch the free course:** [YouTube playlist, 17 videos](https://www.youtube.com/playlist?list=PLXBNOIwHrnUY)
+
 > **Warning:** the demo code in this repository is vulnerable on purpose. Never deploy it.
 
 ## Who it is for
